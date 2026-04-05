@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>求真所 · 用户端 · 投稿中心</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #000000;
+            font-family: 'Courier New', monospace;
+            padding: 30px 20px;
+            color: #e0e0e0;
+        }
+        .container { max-width: 1100px; margin: 0 auto; }
+        .header {
+            text-align: center;
+            border-bottom: 2px solid #ffffff;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }
+        .header h1 { font-size: 3rem; letter-spacing: 4px; color: #ffffff; text-transform: uppercase; font-weight: normal; }
+        .badge { background: #226622; display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 0.7rem; margin-left: 15px; }
+        .card {
+            background: #111111;
+            border: 1px solid #333333;
+            padding: 24px;
+            margin-bottom: 28px;
+        }
+        .card h2 {
+            color: #ffffff;
+            font-size: 1.4rem;
+            border-left: 4px solid #ffffff;
+            padding-left: 14px;
+            margin-bottom: 20px;
+            font-weight: normal;
+        }
+        input, textarea {
+            width: 100%;
+            background: #000000;
+            border: 1px solid #444444;
+            padding: 12px;
+            color: #ffffff;
+            font-family: monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+        button {
+            background: #222222;
+            border: 1px solid #666666;
+            color: #ffffff;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-family: monospace;
+            margin-right: 8px;
+            margin-top: 6px;
+        }
+        button:hover { background: #333333; border-color: #ffffff; }
+        .article-item { border-bottom: 1px solid #2a2a2a; padding: 24px 0; }
+        .article-title { font-size: 1.5rem; color: #ffffff; margin-bottom: 8px; }
+        .article-meta { color: #888888; font-size: 0.7rem; margin-bottom: 14px; }
+        .article-content { line-height: 1.5; color: #dddddd; margin-bottom: 16px; white-space: pre-wrap; }
+        .pending-badge { background: #aa8822; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; margin-left: 10px; }
+        .approved-badge { background: #228822; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; margin-left: 10px; }
+        .comments-section { margin-top: 18px; padding-left: 16px; border-left: 2px solid #333333; }
+        .comment-item { background: #0a0a0a; padding: 12px; margin: 12px 0; border: 1px solid #2a2a2a; }
+        .comment-author { font-weight: bold; color: #ffffff; }
+        .comment-time { font-size: 0.65rem; color: #777777; margin-left: 12px; }
+        .announcement-item { background: #0a0a0a; border-left: 4px solid #ffffff; padding: 16px; margin: 16px 0; }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        @media (max-width: 700px) { .row { grid-template-columns: 1fr; } }
+        .toolbar { background: #0a0a0a; border: 1px solid #3a3a3a; padding: 16px; margin-bottom: 28px; text-align: center; }
+        .status-msg { margin-top: 12px; font-size: 0.75rem; color: #88ff88; }
+        .refresh-btn { background: #1a3a2a; border-color: #2a8a5a; }
+        .info-note { background: #1a1a2a; padding: 10px; margin-bottom: 20px; border-left: 3px solid #aa8822; font-size: 0.8rem; }
+        footer { text-align: center; margin-top: 40px; padding-top: 20px; border-top: 1px solid #222; font-size: 0.7rem; color: #666; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>◈ 求真所 · 用户端 ◈<span class="badge">投稿者</span></h1>
+        <p>投稿文章（需审核）· 发表评论 · 查看公告</p>
+    </div>
+
+    <div class="toolbar">
+        <button id="refreshBtn" class="refresh-btn">🔄 刷新（同步最新内容）</button>
+        <button id="copyUrlBtn" class="btn-copy">📋 复制当前链接</button>
+        <div id="urlStatus" class="status-msg"></div>
+    </div>
+
+    <div class="info-note">
+        ⚠️ 你发布的文章需要管理员审核通过后才会显示在下方。审核期间你可以继续浏览和评论。
+    </div>
+
+    <div class="card">
+        <h2>📝 投稿文章（等待审核）</h2>
+        <input type="text" id="articleTitle" placeholder="标题">
+        <textarea id="articleContent" rows="3" placeholder="正文..."></textarea>
+        <button id="publishArticleBtn">📤 提交投稿（需审核）</button>
+    </div>
+
+    <div class="row">
+        <div>
+            <div class="card"><h2>📰 公告栏</h2><div id="announcementsList">加载中...</div></div>
+            <div class="card"><h2>📚 已通过文章</h2><div id="articlesList">加载中...</div></div>
+        </div>
+        <div class="card"><h2>💬 所有评论</h2><div id="recentComments">暂无评论</div></div>
+    </div>
+    <footer>用户权限：可投稿（需审核）、发表评论、浏览已通过内容</footer>
+</div>
+
+<script>
+    let appData = { articles: [], announcements: [], comments: [] };
+
+    function encodeData(data) { return btoa(encodeURIComponent(JSON.stringify(data))); }
+    function decodeData(encoded) { try { return JSON.parse(decodeURIComponent(atob(encoded))); } catch(e) { return null; } }
+
+    function loadFromURL() {
+        const hash = window.location.hash.substring(1);
+        if (!hash) return null;
+        const decoded = decodeData(hash);
+        if (decoded && decoded.articles !== undefined) return decoded;
+        return null;
+    }
+
+    function saveToURL() {
+        const encoded = encodeData(appData);
+        const newUrl = window.location.href.split('#')[0] + '#' + encoded;
+        window.history.replaceState(null, '', newUrl);
+        return newUrl;
+    }
+
+    function saveToLocal() { localStorage.setItem('qiuzhen_user_data', JSON.stringify(appData)); }
+    function loadFromLocal() { const saved = localStorage.getItem('qiuzhen_user_data'); return saved ? JSON.parse(saved) : null; }
+
+    function initData() {
+        const urlData = loadFromURL();
+        if (urlData) { appData = urlData; showStatusMsg('🔗 已加载最新内容'); saveToLocal(); return; }
+        const localData = loadFromLocal();
+        if (localData) { appData = localData; showStatusMsg('💾 从本地缓存加载'); saveToURL(); return; }
+        appData = { articles: [], announcements: [], comments: [] };
+        showStatusMsg('✨ 等待管理员发布内容...');
+    }
+
+    function refreshFromURL() {
+        const urlData = loadFromURL();
+        if (urlData) {
+            appData = urlData;
+            saveToLocal();
+            renderAll();
+            showStatusMsg('✅ 已同步最新内容');
+        } else {
+            showStatusMsg('⚠️ 当前链接无数据');
+        }
+    }
+
+    function saveAndRender(msg) { saveToURL(); saveToLocal(); renderAll(); if(msg) showStatusMsg(msg); }
+    function showStatusMsg(msg) { const d = document.getElementById('urlStatus'); d.innerText = msg; setTimeout(() => d.innerText = '', 2500); }
+
+    function renderAll() { renderArticles(); renderAnnouncements(); renderRecentComments(); }
+
+    function renderArticles() {
+        const container = document.getElementById('articlesList');
+        const approved = appData.articles.filter(a => a.status === 'approved');
+        if (approved.length === 0) { container.innerHTML = '<p>暂无已通过文章，等待管理员审核</p>'; return; }
+        let html = '';
+        [...approved].reverse().forEach(art => {
+            const articleComments = appData.comments.filter(c => c.articleId === art.id);
+            html += `<div class="article-item">
+                <div class="article-title">${escapeHtml(art.title)}<span class="approved-badge">已通过</span></div>
+                <div class="article-meta">🕒 ${art.time} | 作者: ${art.author === 'admin' ? '管理员' : '用户'}</div>
+                <div class="article-content">${escapeHtml(art.content)}</div>
+                <div>
+                    <button onclick="showCommentForm(${art.id}, '${escapeHtml(art.title)}')">✍️ 写评论</button>
+                </div>
+                <div class="comments-section">
+                    <div style="margin:8px 0 6px;">📌 评论 (${articleComments.length})</div>
+                    ${articleComments.length === 0 ? '<p style="color:#555;">暂无评论</p>' : ''}
+                    ${articleComments.map(c => `<div class="comment-item">
+                        <span class="comment-author">${escapeHtml(c.author)}</span>
+                        <span class="comment-time">${c.time}</span>
+                        <div class="comment-content">${escapeHtml(c.content)}</div>
+                    </div>`).join('')}
+                </div>
+            </div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    function renderAnnouncements() {
+        const container = document.getElementById('announcementsList');
+        if (!appData.announcements.length) { container.innerHTML = '<p>暂无公告</p>'; return; }
+        let html = '';
+        [...appData.announcements].reverse().forEach(ann => {
+            html += `<div class="announcement-item">
+                <strong>📢 ${escapeHtml(ann.title)}</strong>
+                <div style="font-size:0.7rem; color:#888;">${ann.time}</div>
+                <div>${escapeHtml(ann.content)}</div>
+            </div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    function renderRecentComments() {
+        const container = document.getElementById('recentComments');
+        const recent = [...appData.comments].reverse().slice(0, 12);
+        if (!recent.length) { container.innerHTML = '<p>暂无评论</p>'; return; }
+        let html = '';
+        recent.forEach(c => {
+            const art = appData.articles.find(a => a.id === c.articleId);
+            html += `<div class="comment-item">
+                <span class="comment-author">${escapeHtml(c.author)}</span>
+                <span class="comment-time">${c.time}</span>
+                <div style="font-size:0.7rem;">📄 来自: ${escapeHtml(art ? art.title : '已删除')}</div>
+                <div>${escapeHtml(c.content)}</div>
+            </div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    // 用户投稿（状态为 pending）
+    function publishArticle() {
+        const title = document.getElementById('articleTitle').value.trim();
+        const content = document.getElementById('articleContent').value.trim();
+        if (!title || !content) { alert('请填写完整'); return; }
+        appData.articles.push({ 
+            id: Date.now(), 
+            title, 
+            content, 
+            time: new Date().toLocaleString(), 
+            status: 'pending', 
+            author: 'user' 
+        });
+        document.getElementById('articleTitle').value = '';
+        document.getElementById('articleContent').value = '';
+        saveAndRender('📤 投稿已提交，等待管理员审核');
+    }
+
+    window.showCommentForm = function(articleId, articleTitle) {
+        const author = prompt('请输入你的昵称：');
+        if (!author) return;
+        const content = prompt(`对《${articleTitle}》发表评论：`);
+        if (!content) return;
+        const newComment = {
+            id: Date.now(),
+            articleId: articleId,
+            author: author,
+            content: content,
+            time: new Date().toLocaleString()
+        };
+        appData.comments.push(newComment);
+        saveAndRender('💬 评论已发表');
+    };
+
+    function copyPermanentLink() {
+        const url = saveToURL();
+        navigator.clipboard.writeText(url).then(() => showStatusMsg('✅ 链接已复制'));
+        saveToLocal();
+    }
+
+    function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]); }
+
+    document.getElementById('publishArticleBtn').onclick = publishArticle;
+    document.getElementById('refreshBtn').onclick = refreshFromURL;
+    document.getElementById('copyUrlBtn').onclick = copyPermanentLink;
+
+    initData(); renderAll();
+</script>
+</body>
+</html>
